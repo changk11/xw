@@ -1,0 +1,414 @@
+import { Theme, UiBridge, ArticleRow } from "theme.slint";
+import { CategoryBadge } from "components.slint";
+import { ListView, Palette } from "std-widgets.slint";
+
+component TBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    in property <length> btn-w: 34px;
+    callback clicked();
+
+    width: root.btn-w;
+    height: 24px;
+    y: 9px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-small;
+    background: root.active ? Theme.accent-soft
+        : ta.has-hover ? (root.danger ? Theme.danger.with-alpha(0.18) : Theme.bg-hover)
+        : Theme.bg-card.with-alpha(0.7);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent.with-alpha(0.7)
+        : root.danger && ta.has-hover ? Theme.danger.with-alpha(0.7) : transparent;
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.label;
+        color: root.danger && ta.has-hover ? Theme.danger
+            : root.active ? Theme.text-main : Theme.text-muted;
+        font-size: Theme.font-small;
+        font-family: Theme.font-family;
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component MiniBtn inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+
+    width: txt.preferred-width + 16px;
+    height: 22px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-small;
+    background: ta.pressed ? Theme.bg-hover.brighter(-10%) : ta.has-hover ? Theme.bg-hover : Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border;
+    animate background { duration: 120ms; }
+
+    txt := Text {
+        text: root.text;
+        color: Theme.text-main;
+        font-size: Theme.font-caption;
+        font-family: Theme.font-family;
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TickerWindow inherits Window {
+    title: "资讯条 - xw";
+    icon: @image-url("../assets/tray-icon.png");
+    no-frame: true;
+    always-on-top: UiBridge.always-on-top;
+    resize-border-width: 4px;
+    background: transparent;
+    default-font-family: Theme.font-family;
+    forward-focus: ticker-keys;
+
+    preferred-width: 880px;
+    preferred-height: root.expanded ? 392px : 44px;
+    min-width: 520px;
+    min-height: 42px;
+
+    in-out property <bool> expanded: false;
+    in-out property <int> current-index: 0;
+    in-out property <bool> hovered: false;
+    private property <int> pool-count: max(1, UiBridge.ticker-pool.length);
+    private property <int> normalized-index: UiBridge.ticker-pool.length > 0 ? mod(root.current-index, UiBridge.ticker-pool.length) : 0;
+    private property <ArticleRow> current: UiBridge.ticker-pool.length > 0 ? UiBridge.ticker-pool[root.normalized-index] : {
+        id: "", title: "正在获取资讯，点击右侧「刷新」立即更新…", summary: "", source: "", category: "加载中", time-text: "", url: "", is-read: false, is-favorite: false, is-read-later: false
+    };
+    /// Rotation is effectively paused by manual pause, expansion, or hover (when enabled).
+    private property <bool> paused-effective: UiBridge.rotation-paused || root.expanded || (root.hovered && UiBridge.pause-on-hover);
+    /// Drives the panel fade-in: reset on collapse, flipped by the panel's init when created.
+    private property <bool> panel-open: false;
+    changed expanded => { if (!root.expanded) { root.panel-open = false; } }
+
+    // Keep std-widget scrollbars in sync with the active theme.
+    property <bool> light: Theme.light;
+    changed light => { Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark; }
+    init => { Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark; }
+
+    // Headline rotation timer lives in Rust (app.rs) so it can also honor window visibility state.
+    // Keyboard: Esc collapses the panel, Space pauses/resumes, Left/Right steps headlines, Enter opens.
+    ticker-keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.expanded) {
+                    UiBridge.toggle-ticker-expand();
+                    return accept;
+                }
+                return reject;
+            }
+            if (event.text == Key.Space) {
+                UiBridge.set-rotation-paused(!UiBridge.rotation-paused);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                UiBridge.step-ticker(1);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) {
+                UiBridge.step-ticker(-1);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                if (UiBridge.ticker-pool.length > 0) {
+                    UiBridge.open-pool-article(root.normalized-index);
+                }
+                return accept;
+            }
+            return reject;
+        }
+
+        // Outer TouchArea tracks hover over the whole strip (before children) to pause rotation.
+        ta-root := TouchArea {
+            changed has-hover => {
+                root.hovered = self.has-hover;
+            }
+
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                border-radius: 8px;
+                background: Theme.bg-dark.with-alpha(UiBridge.ticker-opacity);
+                border-width: 1px;
+                border-color: root.hovered ? Theme.accent.with-alpha(0.55) : Theme.border;
+                animate border-color { duration: 120ms; }
+                clip: true;
+
+                VerticalLayout {
+                    spacing: 0px;
+
+                    // ---- Headline row (42px) ----
+                    Rectangle {
+                        height: 42px;
+                        background: transparent;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 6px;
+                            spacing: 6px;
+
+                            Rectangle {
+                                width: 24px;
+                                height: 26px;
+                                y: 8px;
+                                horizontal-stretch: 0;
+                                vertical-stretch: 0;
+                                border-radius: Theme.radius-small;
+                                background: expand-ta.has-hover ? Theme.bg-hover : transparent;
+                                Path {
+                                    x: 6px;
+                                    y: 9px;
+                                    width: 12px;
+                                    height: 8px;
+                                    viewbox-x: 0;
+                                    viewbox-y: 0;
+                                    viewbox-width: 12;
+                                    viewbox-height: 8;
+                                    commands: root.expanded ? "M 1 6 L 6 2 L 11 6" : "M 1 2 L 6 6 L 11 2";
+                                    stroke: Theme.text-main;
+                                    stroke-width: 1.6px;
+                                    fill: transparent;
+                                }
+                                expand-ta := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { UiBridge.toggle-ticker-expand(); }
+                                }
+                            }
+
+                            CategoryBadge {
+                                category: root.current.category;
+                                y: (parent.height - self.height) / 2;
+                            }
+
+                            // Headline clickable area + drag-to-move on non-click drag
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 32px;
+                                y: 5px;
+                                border-radius: Theme.radius-small;
+                                background: headline-ta.has-hover ? Theme.bg-hover.with-alpha(0.5) : transparent;
+
+                                WindowMoveArea {
+                                    width: 100%;
+                                    height: 100%;
+                                    Text {
+                                        text: root.current.title;
+                                        color: root.current.is-read ? Theme.text-muted : Theme.text-main;
+                                        font-size: 14px;
+                                        font-weight: root.current.is-read ? 400 : 600;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                        width: parent.width - 8px;
+                                        x: 4px;
+                                        height: parent.height;
+                                    }
+                                    headline-ta := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => {
+                                            UiBridge.open-pool-article(root.normalized-index);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: root.current.source;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-small;
+                                vertical-alignment: center;
+                                max-width: 110px;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: root.current.time-text;
+                                color: Theme.text-dim;
+                                font-size: Theme.font-small;
+                                min-width: 56px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+
+                            // Pause indicator: two bars, visible whenever rotation is paused
+                            Rectangle {
+                                width: 12px;
+                                height: 26px;
+                                y: 8px;
+                                horizontal-stretch: 0;
+                                vertical-stretch: 0;
+                                visible: root.paused-effective;
+                                Rectangle {
+                                    x: 2px; y: 7px; width: 3px; height: 12px;
+                                    border-radius: 1px;
+                                    background: Theme.warn;
+                                }
+                                Rectangle {
+                                    x: 7px; y: 7px; width: 3px; height: 12px;
+                                    border-radius: 1px;
+                                    background: Theme.warn;
+                                }
+                            }
+
+                            TBtn {
+                                label: UiBridge.rotation-paused ? "继续" : "暂停";
+                                active: UiBridge.rotation-paused;
+                                clicked => { UiBridge.set-rotation-paused(!UiBridge.rotation-paused); }
+                            }
+
+                            TBtn {
+                                label: "主窗";
+                                clicked => { UiBridge.open-main-window(); }
+                            }
+
+                            TBtn {
+                                label: "×";
+                                btn-w: 26px;
+                                danger: true;
+                                clicked => { UiBridge.set-ticker-visible(false); }
+                            }
+                        }
+                    }
+
+                    // ---- Expanded recent list (fills the remaining window height) ----
+                    if root.expanded: Rectangle {
+                        vertical-stretch: 1;
+                        background: Theme.bg-panel.with-alpha(0.98);
+                        init => { root.panel-open = true; }
+                        opacity: root.panel-open ? 1 : 0;
+                        animate opacity { duration: 160ms; easing: ease-out; }
+
+                        Rectangle {
+                            y: 0px;
+                            height: 1px;
+                            width: parent.width;
+                            background: Theme.border;
+                        }
+
+                        VerticalLayout {
+                            padding: 8px;
+                            padding-top: 9px;
+                            spacing: 4px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                height: 24px;
+                                Text {
+                                    text: "最近资讯 · \{UiBridge.ticker-recent.length} 条（点击标题打开原文）";
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-small;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                MiniBtn {
+                                    text: UiBridge.is-refreshing ? "刷新中…" : "立即刷新";
+                                    clicked => { UiBridge.refresh-all(); }
+                                }
+                                MiniBtn {
+                                    text: "打开主窗口";
+                                    clicked => { UiBridge.open-main-window(); }
+                                }
+                            }
+
+                            if UiBridge.ticker-recent.length == 0: Rectangle {
+                                vertical-stretch: 1;
+                                Text {
+                                    text: "暂无资讯，正在后台加载…";
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-body;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    width: parent.width;
+                                    height: parent.height;
+                                }
+                            }
+
+                            if UiBridge.ticker-recent.length > 0: ListView {
+                                vertical-stretch: 1;
+                                for item[i] in UiBridge.ticker-recent: Rectangle {
+                                    height: 30px;
+                                    width: parent.width - 14px;
+                                    border-radius: Theme.radius-small;
+                                    background: row-ta.has-hover ? Theme.bg-hover : (mod(i, 2) == 0 ? transparent : Theme.bg-card.with-alpha(0.4));
+
+                                    row-ta := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { UiBridge.open-recent-article(i); }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            text: "\{i + 1}";
+                                            color: i < 3 ? Theme.accent : Theme.text-dim;
+                                            font-size: Theme.font-small;
+                                            min-width: 18px;
+                                            vertical-alignment: center;
+                                        }
+                                        CategoryBadge {
+                                            category: item.category;
+                                            y: (parent.height - self.height) / 2;
+                                        }
+                                        Text {
+                                            text: item.title;
+                                            color: item.is-read ? Theme.text-muted : Theme.text-main;
+                                            font-size: Theme.font-body;
+                                            font-weight: item.is-read ? 400 : 500;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                        }
+                                        Text {
+                                            text: "★";
+                                            visible: item.is-favorite;
+                                            color: Theme.star;
+                                            font-size: Theme.font-caption;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            text: item.source;
+                                            color: Theme.text-muted;
+                                            font-size: Theme.font-small;
+                                            max-width: 110px;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            text: item.time-text;
+                                            color: Theme.text-dim;
+                                            font-size: Theme.font-small;
+                                            min-width: 56px;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

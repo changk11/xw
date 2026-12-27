@@ -1,0 +1,46 @@
+import { Theme, UiBridge } from "theme.slint";
+export { Theme, UiBridge, ArticleRow, SourceRow, CategoryRow } from "theme.slint";
+export { TickerWindow } from "ticker.slint";
+export { MainWindow } from "main_window.slint";
+
+export component AppTray inherits SystemTrayIcon {
+    icon: @image-url("../assets/tray-icon.png");
+    tooltip: "xw";
+    in property <string> status-line: "xw";
+    callback open-main();
+    callback toggle-ticker();
+    callback toggle-pause();
+    callback refresh-all();
+    callback quit-app();
+
+    Menu {
+        MenuItem {
+            title: root.status-line;
+            enabled: false;
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: "打开主窗口";
+            activated => { root.open-main(); }
+        }
+        MenuItem {
+            title: "显示 / 隐藏资讯条";
+            activated => { root.toggle-ticker(); }
+        }
+        MenuItem {
+            title: "暂停 / 继续轮换";
+            activated => { root.toggle-pause(); }
+        }
+        MenuItem {
+            title: "立即刷新";
+            activated => { root.refresh-all(); }
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: "退出 xw";
+            activated => { root.quit-app(); }
+        }
+    }
+
+    clicked => { root.open-main(); }
+}

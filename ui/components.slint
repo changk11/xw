@@ -1,0 +1,96 @@
+import { Theme } from "theme.slint";
+
+export component PillButton inherits Rectangle {
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <length> font-size: Theme.font-body;
+    in property <length> min-w: 60px;
+    callback clicked();
+
+    height: 28px;
+    width: max(root.min-w, lbl.preferred-width + 20px);
+    border-radius: Theme.radius-medium;
+    background: !root.enabled ? Theme.bg-panel
+        : root.primary ? (ta.pressed ? Theme.accent-strong.brighter(-15%) : Theme.accent-strong)
+        : root.danger ? (ta.has-hover ? Theme.danger.with-alpha(0.16) : Theme.bg-card)
+        : ta.pressed ? Theme.bg-hover.brighter(-10%)
+        : root.active ? Theme.accent-soft
+        : ta.has-hover ? Theme.bg-hover : Theme.bg-card;
+    border-width: 1px;
+    border-color: !root.enabled ? Theme.border
+        : root.primary ? Theme.accent-strong
+        : root.danger ? (ta.has-hover ? Theme.danger.with-alpha(0.7) : Theme.border)
+        : root.active ? Theme.accent.with-alpha(0.8) : Theme.border;
+    animate background { duration: 120ms; }
+
+    lbl := Text {
+        text: root.text;
+        color: !root.enabled ? Theme.text-dim
+            : root.primary ? #ffffff
+            : root.danger ? (ta.has-hover ? Theme.danger : Theme.text-muted)
+            : Theme.text-main;
+        font-size: root.font-size;
+        font-family: Theme.font-family;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Tag inherits Rectangle {
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    in property <string> text;
+    in property <color> fg: Theme.accent;
+    in property <color> bg: Theme.accent-soft;
+
+    height: 20px;
+    width: t.preferred-width + 12px;
+    border-radius: Theme.radius-small;
+    background: root.bg;
+
+    t := Text {
+        text: root.text;
+        color: root.fg;
+        font-size: Theme.font-caption;
+        font-family: Theme.font-family;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+export component CategoryBadge inherits Rectangle {
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    in property <string> category;
+
+    height: 20px;
+    width: cat-t.preferred-width + 12px;
+    border-radius: Theme.radius-small;
+    background: Theme.badge-bg(root.category);
+
+    cat-t := Text {
+        text: root.category;
+        color: Theme.badge-fg(root.category);
+        font-size: Theme.font-caption;
+        font-family: Theme.font-family;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}

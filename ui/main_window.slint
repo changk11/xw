@@ -1,0 +1,1223 @@
+import { Theme, UiBridge, ArticleRow, SourceRow } from "theme.slint";
+import { PillButton, Tag, CategoryBadge } from "components.slint";
+import { LineEdit, ComboBox, Switch, SpinBox, ListView, CheckBox, Palette, AboutSlint, ScrollView } from "std-widgets.slint";
+
+component NavItem inherits Rectangle {
+    vertical-stretch: 0;
+    in property <string> text;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 34px;
+    border-radius: Theme.radius-medium;
+    background: root.selected ? Theme.accent-soft : ta.has-hover ? Theme.bg-hover : transparent;
+    animate background { duration: 120ms; }
+
+    Rectangle {
+        x: 4px;
+        y: (parent.height - 16px) / 2;
+        width: 3px;
+        height: 16px;
+        border-radius: 2px;
+        background: Theme.accent;
+        visible: root.selected;
+    }
+    Text {
+        text: root.text;
+        color: root.selected ? Theme.accent : Theme.text-muted;
+        font-size: Theme.font-body;
+        font-weight: root.selected ? 600 : 400;
+        vertical-alignment: center;
+        x: 14px;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SideFilter inherits Rectangle {
+    vertical-stretch: 0;
+    in property <string> label;
+    in property <string> glyph: "";
+    in property <color> glyph-color: Theme.text-dim;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: Theme.radius-medium;
+    background: root.active ? Theme.accent-soft : ta.has-hover ? Theme.bg-hover : transparent;
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.glyph;
+        color: root.glyph-color;
+        font-size: Theme.font-small;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        x: 10px;
+        width: 16px;
+        height: parent.height;
+    }
+    Text {
+        text: root.label;
+        color: root.active ? Theme.accent : Theme.text-muted;
+        font-size: Theme.font-small;
+        font-weight: root.active ? 600 : 400;
+        vertical-alignment: center;
+        x: 32px;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ArticleCard inherits Rectangle {
+    in property <ArticleRow> item;
+    in property <int> index: 0;
+    in property <bool> selected: false;
+    callback select-requested();
+
+    // Row pitch: 100px card + 8px gap keeps the virtualized list airy and scannable.
+    height: 108px;
+    width: 100%;
+    background: transparent;
+
+    Rectangle {
+        y: 0px;
+        height: 100px;
+        width: parent.width;
+        border-radius: Theme.radius-large;
+        background: root.selected ? Theme.accent-soft : card-ta.has-hover ? Theme.bg-card : Theme.bg-panel;
+        border-width: 1px;
+        border-color: root.selected ? Theme.accent.with-alpha(0.8) : Theme.border;
+        animate background { duration: 120ms; }
+
+        Rectangle {
+            x: 0px;
+            y: 14px;
+            width: 3px;
+            height: 72px;
+            border-radius: 2px;
+            background: Theme.accent;
+            visible: root.selected;
+        }
+
+        // Single click selects (detail preview); double click opens the original article.
+        card-ta := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.select-requested(); }
+            double-clicked => { UiBridge.open-article(root.index); }
+        }
+
+        HorizontalLayout {
+            padding: 10px;
+            padding-left: 14px;
+            padding-right: 12px;
+            spacing: 12px;
+
+            // Left: unread dot + title / summary / meta
+            VerticalLayout {
+                spacing: 4px;
+                horizontal-stretch: 1;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 22px;
+
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 4px;
+                        background: root.item.is-read ? transparent : Theme.accent;
+                        y: 8px;
+                    }
+                    CategoryBadge {
+                        category: root.item.category;
+                        y: 1px;
+                    }
+                    Text {
+                        text: root.item.title;
+                        color: root.item.is-read ? Theme.text-muted : Theme.text-main;
+                        font-size: Theme.font-title;
+                        font-weight: root.item.is-read ? 400 : 600;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "★";
+                        visible: root.item.is-favorite;
+                        color: Theme.star;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: root.item.summary == "" ? "（无摘要，双击或点击「原文」查看）" : root.item.summary;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-small;
+                    min-height: 32px;
+                    max-lines: 2;
+                    overflow: elide;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 16px;
+                    Text {
+                        text: root.item.source;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "·";
+                        color: Theme.text-dim;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.item.time-text;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "✓ 稍后读";
+                        visible: root.item.is-read-later;
+                        color: Theme.warn;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+
+            // Right: per-item actions (capture their own clicks above card-ta)
+            VerticalLayout {
+                spacing: 6px;
+                alignment: center;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    PillButton {
+                        text: root.item.is-read ? "已读" : "标读";
+                        active: !root.item.is-read;
+                        min-w: 48px;
+                        font-size: Theme.font-small;
+                        clicked => { UiBridge.toggle-read(root.index); }
+                    }
+                    PillButton {
+                        text: root.item.is-favorite ? "★ 已藏" : "☆ 收藏";
+                        active: root.item.is-favorite;
+                        min-w: 64px;
+                        font-size: Theme.font-small;
+                        clicked => { UiBridge.toggle-favorite(root.index); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    PillButton {
+                        text: root.item.is-read-later ? "✓ 稍后" : "稍后读";
+                        active: root.item.is-read-later;
+                        min-w: 64px;
+                        font-size: Theme.font-small;
+                        clicked => { UiBridge.toggle-read-later(root.index); }
+                    }
+                    PillButton {
+                        text: "原文 ↗";
+                        primary: true;
+                        min-w: 64px;
+                        font-size: Theme.font-small;
+                        clicked => { UiBridge.open-article(root.index); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ArticlePreview inherits Rectangle {
+    in property <ArticleRow> item;
+    in property <int> index: 0;
+    callback close-requested();
+
+    width: 340px;
+    horizontal-stretch: 0;
+    background: Theme.bg-panel;
+    border-radius: Theme.radius-large;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            height: 24px;
+            CategoryBadge {
+                category: root.item.category;
+                y: 2px;
+            }
+            Text {
+                text: "详情预览";
+                color: Theme.text-dim;
+                font-size: Theme.font-caption;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: Theme.radius-small;
+                background: close-ta.has-hover ? Theme.bg-hover : transparent;
+                Text {
+                    text: "×";
+                    color: close-ta.has-hover ? Theme.text-main : Theme.text-muted;
+                    font-size: 14px;
+                    width: parent.width;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                close-ta := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.close-requested(); }
+                }
+            }
+        }
+
+        Text {
+            text: root.item.title;
+            color: Theme.text-main;
+            font-size: 16px;
+            font-weight: 600;
+            wrap: word-wrap;
+            max-lines: 3;
+            overflow: elide;
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            height: 18px;
+            Text {
+                text: root.item.source;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: "·";
+                color: Theme.text-dim;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.item.time-text;
+                color: Theme.text-dim;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            height: 20px;
+            Tag {
+                text: root.item.is-read ? "已读" : "未读";
+                fg: root.item.is-read ? Theme.text-dim : Theme.accent;
+                bg: root.item.is-read ? Theme.bg-card : Theme.accent-soft;
+            }
+            Tag {
+                text: "★ 已收藏";
+                visible: root.item.is-favorite;
+                fg: Theme.star;
+                bg: Theme.star.with-alpha(0.15);
+            }
+            Tag {
+                text: "✓ 稍后读";
+                visible: root.item.is-read-later;
+                fg: Theme.warn;
+                bg: Theme.warn.with-alpha(0.15);
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border; }
+
+        ScrollView {
+            vertical-stretch: 1;
+            Text {
+                text: root.item.summary == "" ? "（该资讯没有摘要，点击「打开原文」查看全文）" : root.item.summary;
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+                vertical-alignment: top;
+                y: 0px;
+                width: parent.width - 4px;
+                height: self.preferred-height;
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border; }
+
+        Text {
+            text: root.item.url;
+            color: Theme.text-dim;
+            font-size: Theme.font-caption;
+            overflow: elide;
+        }
+
+        PillButton {
+            text: "打开原文 ↗";
+            primary: true;
+            min-w: 310px;
+            clicked => { UiBridge.open-article(root.index); }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            PillButton {
+                text: root.item.is-read ? "已读" : "标读";
+                active: !root.item.is-read;
+                min-w: 48px;
+                font-size: Theme.font-small;
+                clicked => { UiBridge.toggle-read(root.index); }
+            }
+            PillButton {
+                text: root.item.is-favorite ? "★ 已藏" : "☆ 收藏";
+                active: root.item.is-favorite;
+                min-w: 64px;
+                font-size: Theme.font-small;
+                clicked => { UiBridge.toggle-favorite(root.index); }
+            }
+            PillButton {
+                text: root.item.is-read-later ? "✓ 稍后" : "稍后读";
+                active: root.item.is-read-later;
+                min-w: 64px;
+                font-size: Theme.font-small;
+                clicked => { UiBridge.toggle-read-later(root.index); }
+            }
+        }
+    }
+}
+
+component SectionCard inherits Rectangle {
+    background: Theme.bg-panel;
+    border-radius: Theme.radius-large;
+    border-width: 1px;
+    border-color: Theme.border;
+    @children
+}
+
+export component MainWindow inherits Window {
+    title: "xw";
+    icon: @image-url("../assets/tray-icon.png");
+    preferred-width: 1240px;
+    preferred-height: 760px;
+    min-width: 960px;
+    min-height: 560px;
+    default-font-family: Theme.font-family;
+    background: Theme.bg-dark;
+    forward-focus: win-keys;
+
+    // Tabs: 0 = 资讯, 1 = 资讯源, 2 = 设置
+    in-out property <int> active-tab: 0;
+    property <string> current-filter: UiBridge.active-filter-label;
+    // Master-detail selection (kept in sync with the model by id from Rust after refreshes)
+    in-out property <int> selected-index: -1;
+    in-out property <string> selected-id: "";
+    // Scroll-into-view request consumed by the feed ListView (which lives in a conditional branch)
+    in-out property <int> scroll-request: -1;
+
+    // Keep std-widget scrollbars/inputs in sync with the active theme.
+    property <bool> light: Theme.light;
+    changed light => { Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark; }
+    init => { Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark; }
+
+    function select-row(idx: int) {
+        if (idx < 0 || idx >= UiBridge.main-items.length) { return; }
+        root.selected-index = idx;
+        root.selected-id = UiBridge.main-items[idx].id;
+        root.scroll-request = idx;
+    }
+
+    function move-selection(delta: int) {
+        if (UiBridge.main-items.length == 0) { return; }
+        let n = UiBridge.main-items.length;
+        let idx = root.selected-index < 0
+            ? (delta > 0 ? 0 : n - 1)
+            : min(n - 1, max(0, root.selected-index + delta));
+        root.select-row(idx);
+    }
+
+    function clear-selection() {
+        root.selected-index = -1;
+        root.selected-id = "";
+    }
+
+    // Global keyboard shortcuts for the feed list. Children (search box, switches…)
+    // consume their own keys first; rejected events bubble up to this scope.
+    win-keys := FocusScope {
+        key-pressed(event) => {
+            if (root.active-tab != 0) { return reject; }
+            if (event.text == Key.DownArrow) { root.move-selection(1); return accept; }
+            if (event.text == Key.UpArrow) { root.move-selection(-1); return accept; }
+            if (event.text == Key.PageDown) { root.move-selection(5); return accept; }
+            if (event.text == Key.PageUp) { root.move-selection(-5); return accept; }
+            if (event.text == Key.Home) { root.select-row(0); return accept; }
+            if (event.text == Key.End) { root.select-row(UiBridge.main-items.length - 1); return accept; }
+            if (event.text == Key.Escape) { root.clear-selection(); return accept; }
+            if (root.selected-index >= 0 && root.selected-index < UiBridge.main-items.length) {
+                if (event.text == Key.Return) {
+                    UiBridge.open-article(root.selected-index);
+                    return accept;
+                }
+                if (event.text == Key.Space) {
+                    UiBridge.toggle-read(root.selected-index);
+                    return accept;
+                }
+                if (event.text == "f" || event.text == "F") {
+                    UiBridge.toggle-favorite(root.selected-index);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+        HorizontalLayout {
+            padding: 0px;
+            spacing: 0px;
+
+            // ================= Sidebar =================
+            Rectangle {
+                width: 208px;
+                background: Theme.bg-panel;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        height: 32px;
+                        Image {
+                            source: @image-url("../assets/tray-icon.png");
+                            width: 28px;
+                            height: 28px;
+                        }
+                        VerticalLayout {
+                            spacing: 0px;
+                            Text {
+                                text: "xw";
+                                color: Theme.text-main;
+                                font-size: 16px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "Rust · 轻量实时订阅";
+                                color: Theme.text-dim;
+                                font-size: 10px;
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 8px; vertical-stretch: 0; }
+
+                    NavItem {
+                        text: "资讯浏览";
+                        selected: root.active-tab == 0;
+                        clicked => { root.active-tab = 0; }
+                    }
+                    NavItem {
+                        text: "资讯源与自定义 RSS";
+                        selected: root.active-tab == 1;
+                        clicked => { root.active-tab = 1; }
+                    }
+                    NavItem {
+                        text: "设置与优先级";
+                        selected: root.active-tab == 2;
+                        clicked => { root.active-tab = 2; }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        vertical-stretch: 0;
+                        background: Theme.border;
+                    }
+
+                    Text {
+                        text: "快速筛选";
+                        color: Theme.text-dim;
+                        font-size: Theme.font-caption;
+                        letter-spacing: 0.5px;
+                    }
+                    SideFilter {
+                        label: "全部资讯";
+                        glyph: "≡";
+                        active: root.current-filter == "全部";
+                        clicked => { UiBridge.filter-changed("全部"); }
+                    }
+                    SideFilter {
+                        label: "未读";
+                        glyph: "●";
+                        glyph-color: Theme.accent;
+                        active: root.current-filter == "未读";
+                        clicked => { UiBridge.filter-changed("未读"); }
+                    }
+                    SideFilter {
+                        label: "收藏";
+                        glyph: "★";
+                        glyph-color: Theme.star;
+                        active: root.current-filter == "收藏";
+                        clicked => { UiBridge.filter-changed("收藏"); }
+                    }
+                    SideFilter {
+                        label: "稍后阅读";
+                        glyph: "✓";
+                        glyph-color: Theme.warn;
+                        active: root.current-filter == "稍后读";
+                        clicked => { UiBridge.filter-changed("稍后读"); }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        vertical-stretch: 0;
+                        background: Theme.border;
+                    }
+
+                    Text {
+                        text: "分类 (☆ 设为桌面条置顶)";
+                        color: Theme.text-dim;
+                        font-size: Theme.font-caption;
+                        letter-spacing: 0.5px;
+                    }
+
+                    ListView {
+                        vertical-stretch: 1;
+                        for cat in UiBridge.categories: Rectangle {
+                            height: 30px;
+                            width: parent.width - 8px;
+                            border-radius: Theme.radius-medium;
+                            background: root.current-filter == cat.label ? Theme.accent-soft : cat-ta.has-hover ? Theme.bg-hover : transparent;
+
+                            cat-ta := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { UiBridge.filter-changed(cat.label); }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 12px;
+                                spacing: 4px;
+                                Text {
+                                    text: cat.label;
+                                    color: root.current-filter == cat.label ? Theme.accent : Theme.text-muted;
+                                    font-size: Theme.font-body;
+                                    font-weight: root.current-filter == cat.label ? 600 : 400;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                if cat.label != "全部": Rectangle {
+                                    width: 20px;
+                                    height: 24px;
+                                    y: 3px;
+                                    horizontal-stretch: 0;
+                                    border-radius: Theme.radius-small;
+                                    background: star-ta.has-hover ? Theme.bg-hover : transparent;
+                                    Text {
+                                        text: cat.pinned ? "★" : "☆";
+                                        color: cat.pinned ? Theme.star : Theme.text-dim;
+                                        font-size: 14px;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: center;
+                                        width: parent.width;
+                                        height: parent.height;
+                                    }
+                                    star-ta := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { UiBridge.toggle-pinned-category(cat.label); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: UiBridge.stats-text;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-caption;
+                        vertical-stretch: 0;
+                        max-lines: 1;
+                        overflow: elide;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 30px;
+                        PillButton {
+                            text: UiBridge.ticker-visible ? "隐藏资讯条" : "显示资讯条";
+                            font-size: Theme.font-small;
+                            min-w: 82px;
+                            clicked => { UiBridge.set-ticker-visible(!UiBridge.ticker-visible); }
+                        }
+                        PillButton {
+                            text: "刷新";
+                            primary: true;
+                            font-size: Theme.font-small;
+                            min-w: 60px;
+                            clicked => { UiBridge.refresh-all(); }
+                        }
+                    }
+                }
+
+                // Hairline divider between sidebar and content (white minimalist chrome)
+                Rectangle {
+                    x: parent.width - 1px;
+                    width: 1px;
+                    height: parent.height;
+                    background: Theme.border;
+                }
+            }
+
+            // ================= Right content =================
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.bg-dark;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    // ---- Tab 0: Feed list + detail preview ----
+                    if root.active-tab == 0: VerticalLayout {
+                        spacing: 10px;
+                        vertical-stretch: 1;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            height: 36px;
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 34px;
+                                search-edit := LineEdit {
+                                    height: 32px;
+                                    y: 1px;
+                                    placeholder-text: "搜索标题、摘要或来源（支持中文）…";
+                                    text: UiBridge.search-text;
+                                    accepted(t) => { UiBridge.search-submitted(t); }
+                                    edited(t) => {
+                                        // Explicit search on Enter/button; live-reset when cleared
+                                        if t == "" { UiBridge.search-submitted(""); }
+                                    }
+                                }
+                            }
+                            PillButton {
+                                text: "搜索";
+                                primary: true;
+                                clicked => { UiBridge.search-submitted(search-edit.text); }
+                            }
+                            PillButton {
+                                text: "清除";
+                                clicked => { search-edit.text = ""; UiBridge.search-submitted(""); }
+                            }
+                            PillButton {
+                                text: "全部标为已读";
+                                clicked => { UiBridge.mark-all-read(); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            height: 26px;
+                            Text {
+                                text: "当前：\{UiBridge.active-filter-label}" + (UiBridge.search-text != "" ? "  ·  搜索：\"\{UiBridge.search-text}\"" : "");
+                                color: Theme.text-main;
+                                font-size: Theme.font-body;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: "\{UiBridge.main-items.length} 条";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-small;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "↑↓ 选择 · Enter 原文 · Space 标读 · F 收藏 · Esc 取消";
+                                color: Theme.text-dim;
+                                font-size: Theme.font-caption;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            vertical-stretch: 1;
+
+                            if UiBridge.main-items.length == 0: Rectangle {
+                                horizontal-stretch: 1;
+                                vertical-stretch: 1;
+                                min-height: 180px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 12px;
+                                    Text {
+                                        text: UiBridge.is-refreshing ? "正在联网获取资讯…" : "暂无符合条件的资讯";
+                                        color: Theme.text-main;
+                                        font-size: 16px;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: "离线时展示本地缓存；可前往「资讯源」查看源状态或添加自定义 RSS";
+                                        color: Theme.text-muted;
+                                        font-size: Theme.font-small;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                            }
+
+                            if UiBridge.main-items.length > 0: feed-list := ListView {
+                                horizontal-stretch: 1;
+                                vertical-stretch: 1;
+                                property <int> scroll-req: root.scroll-request;
+                                changed scroll-req => {
+                                    if (root.scroll-request >= 0 && root.scroll-request < UiBridge.main-items.length) {
+                                        feed-list.ensure-row-visible(root.scroll-request, ScrollBehavior.smooth);
+                                    }
+                                }
+                                for item[i] in UiBridge.main-items: ArticleCard {
+                                    item: item;
+                                    index: i;
+                                    selected: root.selected-index == i;
+                                    width: parent.width - 16px;
+                                    select-requested => { root.select-row(i); }
+                                }
+                            }
+
+                            if root.selected-index >= 0 && root.selected-index < UiBridge.main-items.length: ArticlePreview {
+                                item: UiBridge.main-items[root.selected-index];
+                                index: root.selected-index;
+                                close-requested => { root.clear-selection(); }
+                            }
+                        }
+                    }
+
+                    // ---- Tab 1: Sources management ----
+                    if root.active-tab == 1: VerticalLayout {
+                        spacing: 10px;
+                        vertical-stretch: 1;
+
+                        Text {
+                            text: "资讯源管理";
+                            color: Theme.text-main;
+                            font-size: Theme.font-heading;
+                            font-weight: 700;
+                        }
+
+                        // Add custom RSS box
+                        SectionCard {
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    name-edit := LineEdit {
+                                        placeholder-text: "名称（可留空自动识别域名）";
+                                        width: 220px;
+                                    }
+                                    url-edit := LineEdit {
+                                        placeholder-text: "RSS / Atom 地址，例如 https://www.ithome.com/rss/";
+                                        horizontal-stretch: 1;
+                                    }
+                                    cat-combo := ComboBox {
+                                        model: UiBridge.settings-category-options;
+                                        width: 110px;
+                                        current-value: UiBridge.selected-category-option;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    PillButton {
+                                        text: "验证并添加";
+                                        primary: true;
+                                        clicked => {
+                                            UiBridge.add-source(name-edit.text, url-edit.text, cat-combo.current-value);
+                                            url-edit.text = "";
+                                            name-edit.text = "";
+                                        }
+                                    }
+                                    PillButton {
+                                        text: "导出 TOML";
+                                        clicked => { UiBridge.export-sources(); }
+                                    }
+                                    import-edit := LineEdit {
+                                        placeholder-text: "导入 TOML 文件路径…";
+                                        horizontal-stretch: 1;
+                                    }
+                                    PillButton {
+                                        text: "导入";
+                                        clicked => { UiBridge.import-sources(import-edit.text); }
+                                    }
+                                    Text {
+                                        text: "优先 RSS/Atom，不抓取受限网页";
+                                        color: Theme.text-dim;
+                                        font-size: Theme.font-caption;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        ListView {
+                            vertical-stretch: 1;
+                            for src in UiBridge.sources: Rectangle {
+                                height: 76px;
+                                width: parent.width;
+                                background: transparent;
+
+                                Rectangle {
+                                    y: 0px;
+                                    height: 68px;
+                                    width: parent.width;
+                                    border-radius: Theme.radius-medium;
+                                    background: src-ta.has-hover ? Theme.bg-card : Theme.bg-panel;
+                                    border-width: 1px;
+                                    border-color: src.is-error ? Theme.danger.with-alpha(0.55) : Theme.border;
+
+                                    src-ta := TouchArea {}
+
+                                    HorizontalLayout {
+                                        padding: 10px;
+                                        spacing: 10px;
+
+                                        Switch {
+                                            checked: src.enabled;
+                                            width: 44px;
+                                            toggled => { UiBridge.toggle-source(src.id, self.checked); }
+                                        }
+
+                                        VerticalLayout {
+                                            spacing: 3px;
+                                            horizontal-stretch: 1;
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                Text {
+                                                    text: src.name;
+                                                    color: Theme.text-main;
+                                                    font-size: 14px;
+                                                    font-weight: 600;
+                                                }
+                                                CategoryBadge {
+                                                    category: src.category;
+                                                    y: 1px;
+                                                }
+                                                Text {
+                                                    text: "\{src.article-count} 条";
+                                                    color: Theme.text-dim;
+                                                    font-size: Theme.font-small;
+                                                }
+                                            }
+                                            Text {
+                                                text: src.status-text;
+                                                color: src.is-error ? Theme.danger : Theme.text-muted;
+                                                font-size: Theme.font-small;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: src.url;
+                                                color: Theme.text-dim;
+                                                font-size: Theme.font-caption;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            alignment: center;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                PillButton {
+                                                    text: src.fetching ? "刷新中" : "刷新";
+                                                    enabled: !src.fetching;
+                                                    min-w: 56px;
+                                                    font-size: Theme.font-small;
+                                                    clicked => { UiBridge.refresh-source(src.id); }
+                                                }
+                                                PillButton {
+                                                    text: "删除";
+                                                    danger: true;
+                                                    min-w: 50px;
+                                                    font-size: Theme.font-small;
+                                                    clicked => { UiBridge.remove-source(src.id); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- Tab 2: Settings ----
+                    if root.active-tab == 2: ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 12px;
+                            padding-right: 8px;
+
+                            Text {
+                                text: "桌面资讯条与轮换设置";
+                                color: Theme.text-main;
+                                font-size: Theme.font-heading;
+                                font-weight: 700;
+                            }
+
+                            SectionCard {
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 12px;
+
+                                    HorizontalLayout {
+                                        spacing: 24px;
+                                        Switch {
+                                            text: "显示桌面资讯条";
+                                            checked: UiBridge.ticker-visible;
+                                            toggled => { UiBridge.set-ticker-visible(self.checked); }
+                                        }
+                                        Switch {
+                                            text: "置顶显示";
+                                            checked: UiBridge.always-on-top;
+                                            toggled => { UiBridge.set-always-on-top(self.checked); }
+                                        }
+                                        Switch {
+                                            text: "悬停时暂停轮换";
+                                            checked: UiBridge.pause-on-hover;
+                                            toggled => { UiBridge.set-pause-on-hover(self.checked); }
+                                        }
+                                        Switch {
+                                            text: "深色主题";
+                                            checked: !UiBridge.light-mode;
+                                            toggled => { UiBridge.set-light-mode(!self.checked); }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 16px;
+                                        height: 34px;
+                                        Text {
+                                            text: "轮换间隔（秒，建议 10~20）：";
+                                            color: Theme.text-main;
+                                            font-size: Theme.font-body;
+                                            vertical-alignment: center;
+                                            width: 210px;
+                                        }
+                                        SpinBox {
+                                            minimum: 5;
+                                            maximum: 300;
+                                            value: UiBridge.rotation-interval;
+                                            edited(v) => { UiBridge.set-rotation-interval(v); }
+                                            width: 120px;
+                                        }
+                                        Text {
+                                            text: "资讯条透明度：\{round(UiBridge.ticker-opacity * 100)}%";
+                                            color: Theme.text-main;
+                                            font-size: Theme.font-body;
+                                            vertical-alignment: center;
+                                            width: 170px;
+                                        }
+                                        PillButton {
+                                            text: "85%";
+                                            active: abs(UiBridge.ticker-opacity - 0.85) < 0.011;
+                                            clicked => { UiBridge.set-ticker-opacity(0.85); }
+                                        }
+                                        PillButton {
+                                            text: "92%";
+                                            active: abs(UiBridge.ticker-opacity - 0.92) < 0.011;
+                                            clicked => { UiBridge.set-ticker-opacity(0.92); }
+                                        }
+                                        PillButton {
+                                            text: "100%";
+                                            active: abs(UiBridge.ticker-opacity - 1.0) < 0.011;
+                                            clicked => { UiBridge.set-ticker-opacity(1.0); }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 16px;
+                                        height: 34px;
+                                        Text {
+                                            text: "资讯条宽度（逻辑像素）：";
+                                            color: Theme.text-main;
+                                            font-size: Theme.font-body;
+                                            vertical-alignment: center;
+                                            width: 210px;
+                                        }
+                                        SpinBox {
+                                            minimum: 420;
+                                            maximum: 1920;
+                                            step-size: 20;
+                                            value: UiBridge.ticker-width;
+                                            edited(v) => { UiBridge.set-ticker-width(v); }
+                                            width: 120px;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "提示：直接拖动资讯条标题空白处即可移动位置，重启后自动记忆位置。资讯条聚焦时：←/→ 切换头条，Space 暂停/继续，Enter 打开原文，Esc 收起面板。";
+                                        color: Theme.text-dim;
+                                        font-size: Theme.font-small;
+                                        wrap: word-wrap;
+                                    }
+
+                                    Text {
+                                        text: "重点排序规则（第一版可解释规则，无本地 AI）：置顶分类(+1000) > 来源优先级 + 新鲜度 + 兴趣分类权重 + 未读加权；已读降权、相似标题去重。";
+                                        color: Theme.text-muted;
+                                        font-size: Theme.font-small;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "系统与数据";
+                                color: Theme.text-main;
+                                font-size: Theme.font-heading;
+                                font-weight: 700;
+                            }
+
+                            SectionCard {
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 12px;
+
+                                    HorizontalLayout {
+                                        spacing: 24px;
+                                        Switch {
+                                            text: "开机自动启动（默认关闭）";
+                                            checked: UiBridge.autostart;
+                                            toggled => { UiBridge.set-autostart(self.checked); }
+                                        }
+                                        Text {
+                                            text: "非收藏资讯保留天数：";
+                                            color: Theme.text-main;
+                                            font-size: Theme.font-body;
+                                            vertical-alignment: center;
+                                        }
+                                        SpinBox {
+                                            minimum: 1;
+                                            maximum: 90;
+                                            value: UiBridge.retention-days;
+                                            edited(v) => { UiBridge.set-retention-days(v); }
+                                            width: 100px;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        height: 34px;
+                                        Text {
+                                            text: "自定义代理（可选）：";
+                                            color: Theme.text-main;
+                                            font-size: Theme.font-body;
+                                            vertical-alignment: center;
+                                        }
+                                        proxy-edit := LineEdit {
+                                            text: UiBridge.proxy-text;
+                                            placeholder-text: "留空使用系统代理；也可填 http://127.0.0.1:7897 或 socks5://...";
+                                            horizontal-stretch: 1;
+                                            accepted(t) => { UiBridge.set-proxy(t); }
+                                        }
+                                        PillButton {
+                                            text: "应用代理";
+                                            primary: true;
+                                            clicked => { UiBridge.set-proxy(proxy-edit.text); }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "本地数据目录：\{UiBridge.data-dir-text}";
+                                        color: Theme.text-dim;
+                                        font-size: Theme.font-caption;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            SectionCard {
+                                HorizontalLayout {
+                                    padding: 16px;
+                                    spacing: 16px;
+                                    AboutSlint { width: 240px; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 6px;
+                                        Text {
+                                            text: "xw v0.1.0";
+                                            color: Theme.text-main;
+                                            font-size: 14px;
+                                            font-weight: 700;
+                                        }
+                                        Text {
+                                            text: "完全使用 Rust 编写 · Slint 原生渲染（无 Electron / WebView）";
+                                            color: Theme.text-muted;
+                                            font-size: Theme.font-small;
+                                        }
+                                        Text {
+                                            text: "原文在系统默认浏览器中打开 · 不执行订阅源中的脚本";
+                                            color: Theme.text-muted;
+                                            font-size: Theme.font-small;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- Status bar ----
+                    Rectangle {
+                        height: 28px;
+                        background: Theme.bg-panel;
+                        border-radius: Theme.radius-medium;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: UiBridge.status-is-error ? Theme.danger : UiBridge.is-refreshing ? Theme.warn : Theme.success;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                text: UiBridge.status-text;
+                                color: UiBridge.status-is-error ? Theme.danger : Theme.text-muted;
+                                font-size: Theme.font-small;
+                                overflow: elide;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,170 @@
+export struct ArticleRow {
+    id: string,
+    title: string,
+    summary: string,
+    source: string,
+    category: string,
+    time-text: string,
+    url: string,
+    is-read: bool,
+    is-favorite: bool,
+    is-read-later: bool,
+}
+
+export struct CategoryRow {
+    label: string,
+    pinned: bool,
+}
+
+export struct SourceRow {
+    id: string,
+    name: string,
+    url: string,
+    category: string,
+    enabled: bool,
+    status-text: string,
+    is-error: bool,
+    article-count: int,
+    fetching: bool,
+}
+
+export struct CategoryItem {
+    label: string,
+    count: int,
+}
+
+/// Shared design tokens. White minimalist is the default palette; `light: false`
+/// switches to the coordinated dark palette. Both keep text contrast >= 4.5:1.
+export global Theme {
+    in property <bool> light: true;
+
+    // ---- Surfaces ----
+    out property <color> bg-dark: root.light ? #ffffff : #12151e;      // window background
+    out property <color> bg-panel: root.light ? #ffffff : #1a1f2e;     // sidebar / cards
+    out property <color> bg-card: root.light ? #f5f6f8 : #22293c;      // raised elements
+    out property <color> bg-hover: root.light ? #eef0f3 : #2b354d;     // hover feedback
+
+    // ---- Accent ----
+    out property <color> accent: root.light ? #2563eb : #4f8cff;        // dots / links / graphics
+    out property <color> accent-strong: root.light ? #2563eb : #3568d4; // primary button fill (white text >= 4.5:1)
+    out property <color> accent-soft: root.light ? #edf2fe : #264273;   // selected / active tint
+
+    // ---- Text ----
+    out property <color> text-main: root.light ? #111827 : #f1f5f9;
+    out property <color> text-muted: root.light ? #4b5563 : #94a3b8;
+    out property <color> text-dim: root.light ? #6b7280 : #8090a5;
+
+    // ---- Lines & status ----
+    out property <color> border: root.light ? #e5e7eb : #2d384f;
+    out property <color> danger: root.light ? #dc2626 : #f87171;
+    out property <color> success: root.light ? #059669 : #34d399;
+    out property <color> warn: root.light ? #b45309 : #fbbf24;
+    out property <color> star: root.light ? #d97706 : #fbbf24;
+
+    // ---- Type scale ----
+    out property <string> font-family: "Microsoft YaHei";
+    out property <length> font-caption: 11px;
+    out property <length> font-small: 12px;
+    out property <length> font-body: 13px;
+    out property <length> font-title: 15px;
+    out property <length> font-heading: 17px;
+
+    // ---- Shape ----
+    out property <length> radius-small: 4px;
+    out property <length> radius-medium: 6px;
+    out property <length> radius-large: 10px;
+
+    /// Category badge background, coordinated with the active scheme.
+    public pure function badge-bg(category: string) -> color {
+        if (category == "要闻") { return root.light ? #fdecec : #7f1d1d; }
+        if (category == "科技") { return root.light ? #e8f0fe : #1e3a8a; }
+        if (category == "财经") { return root.light ? #e7f6ec : #14532d; }
+        if (category == "商业") { return root.light ? #e6f6f4 : #134e4a; }
+        if (category == "体育") { return root.light ? #fef0e6 : #7c2d12; }
+        if (category == "娱乐") { return root.light ? #fbeafb : #701a75; }
+        if (category == "汽车") { return root.light ? #e8f3fc : #1e3a5f; }
+        if (category == "健康") { return root.light ? #eef7e1 : #3f6212; }
+        if (category == "教育") { return root.light ? #eceefe : #4338ca; }
+        if (category == "CS2") { return root.light ? #fef3c7 : #78350f; }
+        if (category == "电竞") { return root.light ? #f1e9fe : #4c1d95; }
+        return root.light ? #f1f2f4 : #334155;
+    }
+
+    /// Category badge foreground, paired with badge-bg for readable contrast.
+    public pure function badge-fg(category: string) -> color {
+        if (category == "要闻") { return root.light ? #b91c1c : #fecaca; }
+        if (category == "科技") { return root.light ? #1d4ed8 : #bfdbfe; }
+        if (category == "财经") { return root.light ? #15803d : #bbf7d0; }
+        if (category == "商业") { return root.light ? #0f766e : #99f6e4; }
+        if (category == "体育") { return root.light ? #c2410c : #fed7aa; }
+        if (category == "娱乐") { return root.light ? #a21caf : #f5d0fe; }
+        if (category == "汽车") { return root.light ? #0369a1 : #bae6fd; }
+        if (category == "健康") { return root.light ? #4d7c0f : #d9f99d; }
+        if (category == "教育") { return root.light ? #4338ca : #c7d2fe; }
+        if (category == "CS2") { return root.light ? #92400e : #fde68a; }
+        if (category == "电竞") { return root.light ? #6d28d9 : #ddd6fe; }
+        return root.light ? #374151 : #e2e8f0;
+    }
+}
+
+/// Bridge shared by MainWindow and TickerWindow instances (note: SystemTrayIcon
+/// gets its own globals instance, so tray uses its own properties instead).
+export global UiBridge {
+    in property <[ArticleRow]> main-items: [];
+    in property <[ArticleRow]> ticker-pool: [];
+    in property <[ArticleRow]> ticker-recent: [];
+    in property <[SourceRow]> sources: [];
+    in property <[CategoryRow]> categories: [{label: "全部", pinned: false}, {label: "要闻", pinned: false}, {label: "科技", pinned: false}];
+    in property <[string]> settings-category-options: ["要闻", "科技", "财经", "商业", "体育", "娱乐", "汽车", "健康", "教育"];
+    in property <string> active-filter-label: "全部";
+    in property <string> search-text: "";
+    in property <string> status-text: "正在启动后台资讯引擎…";
+    in property <bool> status-is-error: false;
+    in property <bool> is-refreshing: false;
+    in property <string> stats-text: "";
+    in property <string> selected-category-option: "科技";
+    in property <bool> ticker-visible: true;
+    in property <bool> rotation-paused: false;
+    in property <bool> pause-on-hover: true;
+    in property <bool> always-on-top: true;
+    in property <bool> light-mode: true;
+    in property <float> ticker-opacity: 0.96;
+    in property <int> rotation-interval: 15;
+    in property <int> ticker-width: 820;
+    in property <bool> autostart: false;
+    in property <int> retention-days: 14;
+    in property <string> proxy-text: "";
+    in property <string> data-dir-text: "";
+
+    callback toggle-pinned-category(string);
+    callback filter-changed(string);
+    callback search-submitted(string);
+    callback open-article(int);                 // main-items index
+    callback open-pool-article(int);            // ticker-pool index
+    callback open-recent-article(int);          // ticker-recent index
+    callback toggle-read(int);                  // main-items index
+    callback toggle-favorite(int);              // main-items index
+    callback toggle-read-later(int);            // main-items index
+    callback mark-all-read();
+    callback refresh-all();
+    callback refresh-source(string);
+    callback toggle-source(string, bool);
+    callback remove-source(string);
+    callback add-source(string, string, string); // name, url, category
+    callback export-sources();
+    callback import-sources(string);            // path from input
+    callback set-ticker-visible(bool);
+    callback set-rotation-paused(bool);
+    callback set-always-on-top(bool);
+    callback set-pause-on-hover(bool);
+    callback set-light-mode(bool);
+    callback step-ticker(int);                  // manual prev/next headline (-1 / +1)
+    callback set-ticker-opacity(float);
+    callback set-rotation-interval(int);
+    callback set-ticker-width(int);
+    callback set-autostart(bool);
+    callback set-retention-days(int);
+    callback set-proxy(string);
+    callback open-main-window();
+    callback toggle-ticker-expand();
+}
