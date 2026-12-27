@@ -71,6 +71,17 @@ cargo run --release        # 构建并运行
 
 > 在标准 MSVC 环境（已安装 Visual Studio C++ 生成工具与 Windows SDK）下，改用 MSVC target 也可构建；代码中涉及 Win32 的部分通过 `raw-window-handle` + `user32`/`dwmapi` 直接调用，无额外 C++ 依赖。SQLite 使用 `rusqlite` 的 `bundled` 特性静态编译，不需要单独安装 SQLite。
 
+### 制作安装包（可选，Inno Setup）
+
+安装包脚本位于 `installer/xw.iss`，需要先执行 `cargo build --release`，并安装 Inno Setup 7（提供 `ISCC.exe`）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_installer.ps1
+# 如 ISCC.exe 不在默认路径，可指定：-Iscc "D:\InnoSetup\ISCC.exe"
+```
+
+产物为 `dist/xw-v0.1.0-windows-x64-setup.exe`：按用户安装（无需管理员权限），默认目录 `%LOCALAPPDATA%\Programs\xw`，创建开始菜单快捷方式，可选桌面快捷方式，卸载时询问是否删除个人数据。开机自启动仍由应用「设置」页的开关管理（写入 `HKCU\...\Run\Xw`），安装器不写入启动项。
+
 ---
 
 ## 3. 已实现功能（对应交接说明）
@@ -317,7 +328,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure_resources.ps
 ### 未做或仅部分实现的第三阶段项（交接第三阶段）
 6. **多显示器**：位置记忆与边界钳制使用显示器工作区 API（`MonitorFromPoint` / `GetMonitorInfoW`）并支持 `PerMonitorV2` DPI 感知，但**未在多物理显示器机器上实测**，目前默认初始位置固定在主显示器顶部居中。
 7. **数据备份**：SQLite 支持 WAL 下直接复制备份，但没有提供应用内「一键备份/还原数据库」按钮（有订阅源 TOML 导入导出，数据库文件位于数据目录可自行复制）。
-8. **Windows 安装包/打包分发**：当前提供的是单文件便携 Release `.exe`，**未制作 MSI/NSIS 安装包**，也未做代码签名。
+8. **Windows 安装包/打包分发**：已提供 Inno Setup 安装包脚本（`installer/xw.iss`，按用户安装、无需管理员权限）和单文件便携 Release `.exe`；**未做代码签名**，也未在干净的 Windows 10 机器（无开发环境）上做最终分发安装测试。
 
 ### 自动化测试覆盖之外、未人工实测确认的交互
 9. **真实鼠标右键点击系统托盘弹出菜单**：托盘图标与菜单项通过 Slint `system-tray`（底层 `Shell_NotifyIconW`）注册，所有托盘回调（显示主窗、显示/隐藏资讯条、暂停轮换、立即刷新、退出）均已通过 `invoke_*` 触发验证，但**未用真实鼠标在 Windows 通知区域右键弹出原生菜单截图验证**。
@@ -336,5 +347,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure_resources.ps
 
 1. 增加应用内「备份数据库 / 恢复数据库」与更丰富的国产 RSS 源目录（用户可在源页自定义 RSS 地址先行添加）。
 2. 多显示器实机测试（副屏位置记忆、DPI 缩放切换）、系统托盘真实右键菜单人工验收、重启后开机自启验收。
-3. 用 `cargo install cargo-bundle` 或 WiX/NSIS 制作 Windows 安装包，并在干净的 Windows 10 机器（无开发环境）做最终分发测试。
+3. 在干净的 Windows 10 机器（无开发环境）做安装包/便携版的最终分发测试，并按需进行代码签名。
 4. 若需要更精细的兴趣推荐，可在现有规则层扩展「来源内分类权重」或「关键词屏蔽词」（仍为纯规则，无需本地模型）。
